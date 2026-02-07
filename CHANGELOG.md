@@ -1,8 +1,8 @@
 # Changelog
 
-All notable changes to pydca will be documented in this file.
+Changes to pydca will be documented in this file (started 2026-02)
 
-## [Unreleased] - 2026-02-07
+## 2026-02-07 (~ash)
 
 ### Added
 - `pyproject.toml` for modern Python packaging (PEP 517/518 compliant)

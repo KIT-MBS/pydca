@@ -1,7 +1,7 @@
 from pydca.fasta_reader import fasta_reader
 from . import scoring_matrix
-from Bio import pairwise2
-from Bio.SubsMat.MatrixInfo import blosum62
+from Bio import Align
+from Bio.Align import substitution_matrices
 import logging
 import os
 
@@ -203,29 +203,103 @@ class SequenceBackmapper:
                 A tuple of pairwise aligned sequences, alignment score and
                 start and end indices of alignment
         """
+        aligner = Align.PairwiseAligner()
+        aligner.mode = 'local'
+        
         if self.__biomolecule == 'RNA':
-            scoring_mat = scoring_matrix.NUC44
-            GAP_OPEN_PEN = -8
-            GAP_EXTEND_PEN = 0
+            # Create a custom substitution matrix for RNA from scoring_matrix.NUC44
+            nuc44 = scoring_matrix.NUC44
+            # Set match/mismatch scores based on NUC44
+            aligner.match_score = 5
+            aligner.mismatch_score = -4
+            aligner.open_gap_score = -8
+            aligner.extend_gap_score = 0
         elif self.__biomolecule == 'PROTEIN':
-            scoring_mat = blosum62
-            GAP_OPEN_PEN = -10
-            GAP_EXTEND_PEN = -1
+            aligner.substitution_matrix = substitution_matrices.load("BLOSUM62")
+            aligner.open_gap_score = -10
+            aligner.extend_gap_score = -1
         else:
             logger.error('\n\tUnknown biomolecule type.'
                 ' Cannot figure out the scoring matrix.')
             raise ValueError
 
-        alignments = pairwise2.align.localds(
-            ref_seq,
-            other_seq,
-            scoring_mat,
-            GAP_OPEN_PEN,
-            GAP_EXTEND_PEN,
-            score_only = score_only,
-        )
-
-        return alignments
+        if score_only:
+            return aligner.score(ref_seq, other_seq)
+        
+        alignments = aligner.align(ref_seq, other_seq)
+        
+        # Convert to format compatible with old pairwise2 output
+        # Old format: [(seqA_aligned, seqB_aligned, score, begin, end), ...]
+        if len(alignments) > 0:
+            aln = alignments[0]
+            # Get the aligned sequences
+            aligned_seqs = aln.aligned
+            
+            # Extract aligned sequence strings
+            ref_aligned = list(ref_seq)
+            other_aligned = list(other_seq)
+            
+            # Build aligned strings with gaps
+            ref_str = []
+            other_str = []
+            
+            ref_pos = 0
+            other_pos = 0
+            
+            # Get alignment coordinates
+            ref_coords = aligned_seqs[0]  # coordinates in ref_seq
+            other_coords = aligned_seqs[1]  # coordinates in other_seq
+            
+            # Find start and end in reference sequence
+            if len(ref_coords) > 0:
+                start_indx = ref_coords[0][0]
+                end_indx = ref_coords[-1][1]
+            else:
+                start_indx = 0
+                end_indx = 0
+            
+            # Build the aligned strings
+            for i in range(len(ref_coords)):
+                ref_start, ref_end = ref_coords[i]
+                other_start, other_end = other_coords[i]
+                
+                # Add gaps before this block if needed
+                while ref_pos < ref_start:
+                    ref_str.append(ref_seq[ref_pos])
+                    other_str.append('-')
+                    ref_pos += 1
+                while other_pos < other_start:
+                    ref_str.append('-')
+                    other_str.append(other_seq[other_pos])
+                    other_pos += 1
+                
+                # Add the aligned block
+                ref_block = ref_seq[ref_start:ref_end]
+                other_block = other_seq[other_start:other_end]
+                
+                for j in range(len(ref_block)):
+                    ref_str.append(ref_block[j])
+                    other_str.append(other_block[j])
+                
+                ref_pos = ref_end
+                other_pos = other_end
+            
+            # Add any trailing sequence
+            while ref_pos < len(ref_seq):
+                ref_str.append(ref_seq[ref_pos])
+                other_str.append('-')
+                ref_pos += 1
+            while other_pos < len(other_seq):
+                ref_str.append('-')
+                other_str.append(other_seq[other_pos])
+                other_pos += 1
+            
+            ref_aligned_str = ''.join(ref_str)
+            other_aligned_str = ''.join(other_str)
+            
+            return [(ref_aligned_str, other_aligned_str, aln.score, start_indx, end_indx)]
+        
+        return []
 
 
     def find_matching_seqs_from_alignment(self):

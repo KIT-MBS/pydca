@@ -1,75 +1,110 @@
-from setuptools import setup, find_packages, Extension
-from setuptools.command.build_ext import build_ext 
+"""
+Build configuration for pydca C++ extension.
+Handles platform-specific compilation flags, especially for OpenMP on macOS.
 
-with open("README.md") as fh:
-    long_description = fh.read()
+This file is used alongside pyproject.toml for building the C++ extension.
+"""
 
-requirements = [
-    "scipy==1.3.1",
-    "biopython==1.74",
-    "numpy>=1.13.3, <=1.15.4",
-    'llvmlite==0.30.0',
-    "numba==0.46.0",
-    "matplotlib==3.0.0",
-    "requests>=2.22.0",
-]
+import os
+import sys
+import subprocess
+import platform
+from setuptools import setup, Extension
+from setuptools.command.build_ext import build_ext
 
-plmdca_compile_args = ["-fopenmp", "-std=c++11", "-O3"]  
-plmdca_link_args = ["-fopenmp", "-O3"] 
 
+def get_openmp_flags():
+    """
+    Determine OpenMP flags based on the platform and available compilers.
+    Returns tuple of (compile_args, link_args, has_openmp)
+    """
+    system = platform.system()
+    
+    if system == "Darwin":  # macOS
+        # Check if libomp is available (typically from Homebrew)
+        try:
+            # Check for Homebrew's libomp
+            result = subprocess.run(
+                ["brew", "--prefix", "libomp"],
+                capture_output=True, text=True
+            )
+            if result.returncode == 0:
+                libomp_prefix = result.stdout.strip()
+                compile_args = [
+                    f"-I{libomp_prefix}/include",
+                    "-Xpreprocessor", "-fopenmp"
+                ]
+                link_args = [
+                    f"-L{libomp_prefix}/lib",
+                    "-lomp"
+                ]
+                return compile_args, link_args, True
+        except FileNotFoundError:
+            pass
+        
+        # If Homebrew libomp not found, compile without OpenMP
+        print("Warning: OpenMP not found on macOS. Building without OpenMP support.")
+        print("To enable OpenMP, install libomp via Homebrew: brew install libomp")
+        return [], [], False
+    
+    elif system == "Linux":
+        # Linux typically has OpenMP support with GCC
+        return ["-fopenmp"], ["-fopenmp"], True
+    
+    elif system == "Windows":
+        # MSVC uses /openmp
+        return ["/openmp"], [], True
+    
+    else:
+        return [], [], False
+
+
+class BuildExtWithOpenMP(build_ext):
+    """Custom build_ext command that handles OpenMP availability."""
+    
+    def build_extensions(self):
+        # Get OpenMP flags
+        omp_compile, omp_link, has_openmp = get_openmp_flags()
+        
+        for ext in self.extensions:
+            # Add OpenMP flags if available
+            ext.extra_compile_args.extend(omp_compile)
+            ext.extra_link_args.extend(omp_link)
+            
+            # Define macro to indicate OpenMP availability
+            if has_openmp:
+                ext.define_macros.append(("_OPENMP", "1"))
+        
+        build_ext.build_extensions(self)
+
+
+# Base compile and link arguments (without OpenMP)
+base_compile_args = ["-std=c++11", "-O3"]
+base_link_args = ["-O3"]
+
+# Add platform-specific flags
+if platform.system() == "Darwin":
+    # Ensure we use the right stdlib on macOS
+    base_compile_args.append("-stdlib=libc++")
+    base_link_args.append("-stdlib=libc++")
 
 plmdca_ext = Extension(
     'pydca.plmdca._plmdcaBackend',
-    [   
+    sources=[
         'pydca/plmdca/lbfgs/lib/lbfgs.cpp',
         'pydca/plmdca/plmdca_numerics.cpp',
-        'pydca/plmdca/plmdcaBackend.cpp', 
+        'pydca/plmdca/plmdcaBackend.cpp',
     ],
     include_dirs=[
         'pydca/plmdca/include/',
         'pydca/plmdca/lbfgs/include/',
     ],
-    extra_compile_args = plmdca_compile_args,
-    extra_link_args = plmdca_link_args,
-    language = "c++",  
+    extra_compile_args=base_compile_args,
+    extra_link_args=base_link_args,
+    language="c++",
 )
 
 setup(
-    name="pydca",
-    version="1.23",
-    author="Mehari B. Zerihun",
-    author_email="mbzerihun@gmail.com",
-    python_requires=">=3.5",
-    description="Direct couplings analysis (DCA) for protein and RNA sequences",
-    long_description=long_description,
-    long_description_content_type="text/markdown",
-    url="https://github.com/KIT-MBS/pydca",
-    download_url="https://pypi.org/project/pydca/",
-    packages=find_packages(
-        exclude=["*.tests","*.tests.*","tests.*", "tests",
-            "*.extras", "*.extras.*", "extras.*", "extras",
-            "examples", "*.examples", "examples.*", "*.examples.*",
-            "install.sh",
-        ],
-    ),
-    ext_modules = [plmdca_ext],
-    classifiers=[
-        "Programming Language :: Python :: 3",
-        "Programming Language :: C++",
-        "Programming Language :: C",
-        "License :: OSI Approved :: MIT License",
-        "Development Status :: 4 - Beta",
-        "Operating System :: POSIX :: Linux",
-        "Topic :: Scientific/Engineering :: Bio-Informatics",
-    ],
-    install_requires= requirements,
-    tests_require = requirements,
-    entry_points={
-        "console_scripts":[
-            "mfdca = pydca.mfdca_main:run_meanfield_dca",
-            "plmdca = pydca.plmdca_main:run_plm_dca",
-            "pydca = pydca.main:run_pydca",
-        ],
-    },
-    test_suite="tests",
+    ext_modules=[plmdca_ext],
+    cmdclass={'build_ext': BuildExtWithOpenMP},
 )

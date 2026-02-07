@@ -1,8 +1,8 @@
 import matplotlib.pyplot as plt
 import Bio.PDB as biopdb
 import Bio.SeqIO
-from Bio.SubsMat.MatrixInfo import blosum62
-from Bio import pairwise2
+from Bio import Align
+from Bio.Align import substitution_matrices
 from argparse import ArgumentParser
 import logging
 from ..sequence_backmapper import scoring_matrix
@@ -1202,27 +1202,88 @@ class DCAVisualizer:
             self.__pdb_chain_id, pdb_seq)
         )
 
+        aligner = Align.PairwiseAligner()
+        aligner.mode = 'local'
+        
         if self.__biomolecule == 'PROTEIN':
-            scoring_mat = blosum62
-            GAP_OPEN_PEN = -10
-            GAP_EXTEND_PEN = -1
+            aligner.substitution_matrix = substitution_matrices.load("BLOSUM62")
+            aligner.open_gap_score = -10
+            aligner.extend_gap_score = -1
         if self.__biomolecule == 'RNA':
-            scoring_mat = scoring_matrix.NUC44
-            GAP_OPEN_PEN = -8
-            GAP_EXTEND_PEN = 0
-        alignment = pairwise2.align.localds(
-            ref_seq,
-            pdb_seq,
-            scoring_mat,
-            GAP_OPEN_PEN,
-            GAP_EXTEND_PEN,
-            score_only=False,
-        )
-        seq_ref_aligned = alignment[0][0]
-        seq_pdb_aligned = alignment[0][1]
-        alignment_starts_at = alignment[0][3]
-        alignment_ends_at = alignment[0][4]
-        alignment_score = alignment[0][2]
+            aligner.match_score = 5
+            aligner.mismatch_score = -4
+            aligner.open_gap_score = -8
+            aligner.extend_gap_score = 0
+        
+        alignments = aligner.align(ref_seq, pdb_seq)
+        
+        # Convert to format compatible with old pairwise2 output
+        if len(alignments) > 0:
+            aln = alignments[0]
+            aligned_seqs = aln.aligned
+            
+            # Get alignment coordinates
+            ref_coords = aligned_seqs[0]
+            pdb_coords = aligned_seqs[1]
+            
+            # Find start and end in reference sequence
+            if len(ref_coords) > 0:
+                alignment_starts_at = ref_coords[0][0]
+                alignment_ends_at = ref_coords[-1][1]
+            else:
+                alignment_starts_at = 0
+                alignment_ends_at = 0
+            
+            # Build aligned strings
+            ref_str = []
+            pdb_str = []
+            ref_pos = 0
+            pdb_pos = 0
+            
+            for i in range(len(ref_coords)):
+                ref_start, ref_end = ref_coords[i]
+                pdb_start, pdb_end = pdb_coords[i]
+                
+                while ref_pos < ref_start:
+                    ref_str.append(ref_seq[ref_pos])
+                    pdb_str.append('-')
+                    ref_pos += 1
+                while pdb_pos < pdb_start:
+                    ref_str.append('-')
+                    pdb_str.append(pdb_seq[pdb_pos])
+                    pdb_pos += 1
+                
+                ref_block = ref_seq[ref_start:ref_end]
+                pdb_block = pdb_seq[pdb_start:pdb_end]
+                
+                for j in range(len(ref_block)):
+                    ref_str.append(ref_block[j])
+                    pdb_str.append(pdb_block[j])
+                
+                ref_pos = ref_end
+                pdb_pos = pdb_end
+            
+            while ref_pos < len(ref_seq):
+                ref_str.append(ref_seq[ref_pos])
+                pdb_str.append('-')
+                ref_pos += 1
+            while pdb_pos < len(pdb_seq):
+                ref_str.append('-')
+                pdb_str.append(pdb_seq[pdb_pos])
+                pdb_pos += 1
+            
+            seq_ref_aligned = ''.join(ref_str)
+            seq_pdb_aligned = ''.join(pdb_str)
+            alignment_score = aln.score
+            
+            alignment = [(seq_ref_aligned, seq_pdb_aligned, alignment_score, alignment_starts_at, alignment_ends_at)]
+        else:
+            alignment = []
+            seq_ref_aligned = ref_seq
+            seq_pdb_aligned = pdb_seq
+            alignment_starts_at = 0
+            alignment_ends_at = 0
+            alignment_score = 0
         logger.info('\n\tPDB fasta seq. and residue seq., respectively, aligned:'
             '\n\t{}'
             '\n\t{}'

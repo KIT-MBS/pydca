@@ -1,2 +1,7 @@
 include pydca/plmdca/include/*
 include pydca/plmdca/lbfgs/include/*
+include pydca/plmdca/lbfgs/lib/*.cpp
+include pydca/plmdca/*.cpp
+include README.md
+include LICENSE
+include requirements.txt

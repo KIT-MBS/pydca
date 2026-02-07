@@ -1,14 +1,19 @@
 # About `pydca`
-> [!CAUTION]
-> Unfortunately, pyDCA is based on specific python versions and libraries. If you want to use it, we recommend utilizing a Docker container. An example setup is shown [here](how_to_docker.md).
 
 `pydca` is Python implementation of direct coupling analysis (DCA) of residue coevolution for protein and RNA sequence families using the **__mean-field__** and **__pseudolikelihood maximization__** algorithms. Given multiple sequence alignment (MSA) files in FASTA format, `pydca` computes the coevolutionary scores of pairs of sites in the alignment. In addition, when an optional file containing a reference sequence is supplied, scores corresponding to pairs of sites of this reference sequence are computed by mapping the reference sequence to the MSA. The software provides command line utilities or it can be used as a library. 
 
 # Prerequisites
 `pydca` is implemented mainly in Python with the pseudolikelihood maximization parameter inference part implemented using C++ backend for optimization. To install pydca and successfully carry out DCA computations, the following are required. 
-* Python 3, version 3.5 or later.
-* C++ compiler that supports C++11 (e.g. the GNU compiler collection).
+* Python 3.9 or later (tested up to Python 3.12).
+* C++ compiler that supports C++11 (e.g. the GNU compiler collection or clang).
 * Optionally, OpenMP for multithreading support.
+
+## macOS Notes
+On macOS, the default clang compiler does not include OpenMP support. To enable OpenMP:
+```bash
+brew install libomp
+```
+If libomp is not installed, pydca will build without OpenMP support (single-threaded plmDCA).
 
 
 # Installing
@@ -19,6 +24,11 @@ $ pip install pydca
 or you can use the `install.sh` bash script as 
 ```bash 
 $ source install.sh
+```
+
+For development installation:
+```bash
+$ pip install -e .
 ```
 
 # Using `pydca` as a Python Library
@@ -32,6 +42,9 @@ The command `pydca` is used for tasks such as trimming alignment data before DCA
 visualization of contact maps or true positive rates. The other two command are associated with 
 DCA computation with the pseudolikelihood maximization algorithm (plmDCA) or the mean-field algorithm (mfDCA).
 Below we show some usage examples of all the three commands.
+
+**Note:** In the examples below, `<biomolecule>` should be replaced with either `protein` or `rna` (case-insensitive) depending on your sequence type.
+
 ## Trimming MSA data 
 Trim gaps by reference sequence:
 ```bash
@@ -90,3 +103,6 @@ PNAS December 6, 2011 108 (49) E1293-E1301, doi:10.1073/pnas.1111471108
 2. Ekeberg, M., Lövkvist, C., Lan, Y., Weigt, M., & Aurell, E. (2013). <br>
 Improved contact prediction in proteins: Using pseudolikelihoods to infer Potts models. <br>
 Physical Review E, 87(1), 012707, doi:10.1103/PhysRevE.87.012707
+
+
+

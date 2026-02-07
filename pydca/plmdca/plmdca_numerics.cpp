@@ -697,6 +697,7 @@ std::vector<std::vector<unsigned int>>  PlmDCA::readSequencesFromFile()
                 formatted alignment file. 
     */
     std::unordered_map<char, unsigned int> res_mapping;
+    unsigned int gap_value;
     if(this->biomolecule==1){
     /*  Protein residues mapping (value minus 1 for optimization)
         'A': 1, 'C': 2, 'D': 3, 'E': 4, 'F': 5,
@@ -705,6 +706,7 @@ std::vector<std::vector<unsigned int>>  PlmDCA::readSequencesFromFile()
         'S': 16, 'T': 17, 'V': 18, 'W':19, 'Y':20,
         '-':21, '.':21, '~':21,
     */
+        gap_value = 20;
         res_mapping['A'] = 0; res_mapping['C'] = 1; res_mapping['D'] = 2;
         res_mapping['E'] = 3; res_mapping['F'] = 4; res_mapping['G'] = 5;
         res_mapping['H'] = 6; res_mapping['I'] = 7; res_mapping['K'] = 8;
@@ -714,11 +716,12 @@ std::vector<std::vector<unsigned int>>  PlmDCA::readSequencesFromFile()
         res_mapping['W'] = 18; res_mapping['Y'] = 19; res_mapping['-'] = 20;
         res_mapping['.'] = 20; res_mapping['~'] = 20; res_mapping['B'] = 20;
         res_mapping['J'] = 20; res_mapping['O'] = 20; res_mapping['U'] = 20;
-        res_mapping['X'] = 20; res_mapping['Z'] = 20;
+        res_mapping['X'] = 20; res_mapping['Z'] = 20; res_mapping['*'] = 20;
     }else{
     /* RNA residues mapping
         'A':1, 'C':2, 'G':3, 'U':4, '-':5, '.':5, '~':5
     */
+       gap_value = 4;
        res_mapping['A'] = 0; res_mapping['C'] = 1; res_mapping['G'] = 2;
        res_mapping['U'] = 3; res_mapping['-'] = 4; res_mapping['~'] = 4;
        res_mapping['.'] = 4; res_mapping['B'] = 4; res_mapping['D'] = 4;
@@ -728,7 +731,7 @@ std::vector<std::vector<unsigned int>>  PlmDCA::readSequencesFromFile()
        res_mapping['O'] = 4; res_mapping['P'] = 4; res_mapping['Q'] = 4;
        res_mapping['R'] = 4; res_mapping['S'] = 4; res_mapping['T'] = 4;
        res_mapping['V'] = 4; res_mapping['W'] = 4; res_mapping['X'] = 4;
-       res_mapping['Y'] = 4; res_mapping['Z'] = 4;
+       res_mapping['Y'] = 4; res_mapping['Z'] = 4; res_mapping['*'] = 4;
     }
     //TODO obtain the number of sequences and reserver memory to seqs_int_form
     //to avoid reallocation of memorry.
@@ -745,23 +748,55 @@ std::vector<std::vector<unsigned int>>  PlmDCA::readSequencesFromFile()
         throw std::runtime_error("Unable to open file containing the MSA data\n");
     }
 
-    while(std::getline(msa_file_stream, current_line)){
-        if(!current_line.empty() && current_line[0] != '>'){ 
-            for(unsigned int i = 0; i < seqs_len; ++i){
-                
-                current_seq_int.emplace_back(res_mapping.at(toupper(current_line[i])));
+    // Helper lambda to process a complete sequence
+    auto process_sequence = [&]() {
+        if (current_seq.empty()) return;
+        
+        current_seq_int.clear();
+        for(unsigned int i = 0; i < current_seq.length() && i < seqs_len; ++i){
+            char residue = toupper(current_seq[i]);
+            // Use find() instead of at() to handle unknown characters gracefully
+            auto it = res_mapping.find(residue);
+            if (it != res_mapping.end()) {
+                current_seq_int.emplace_back(it->second);
+            } else {
+                // Map any unknown character to gap state
+                current_seq_int.emplace_back(gap_value);
             }
-    
+        }
+        
+        // Only process if we got the expected sequence length
+        if (current_seq_int.size() == seqs_len) {
             // take only unique sequences 
             if(std::find(seqs_int_form.begin(), seqs_int_form.end(), current_seq_int) == seqs_int_form.end()){
                 seqs_int_form.emplace_back(current_seq_int);
                 ++unique_seq_counter;
             }
-            // clear current_seq_int so that it is used to capture the next sequence
-            current_seq_int.clear();
-            // count number of sequences read from msa_file
-            line_counter++;           
+            line_counter++;
+        }
+        current_seq.clear();
+    };
+
+    while(std::getline(msa_file_stream, current_line)){
+        // Remove trailing whitespace (including \r for Windows line endings)
+        while (!current_line.empty() && (current_line.back() == '\r' || 
+               current_line.back() == '\n' || current_line.back() == ' ' || 
+               current_line.back() == '\t')) {
+            current_line.pop_back();
+        }
+        
+        if(current_line.empty()) continue;
+        
+        if(current_line[0] == '>'){
+            // New header - process previous sequence if any
+            process_sequence();
+        } else {
+            // Continuation of sequence - append to current_seq
+            current_seq += current_line;
         }
     }
+    // Don't forget to process the last sequence
+    process_sequence();
+
     return seqs_int_form;
 }

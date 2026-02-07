@@ -103,3 +103,6 @@ venv.bak/
 
 # mypy
 .mypy_cache/
+
+MFDCA_output_MSA_RF00167/
+PLMDCA_output_MSA_RF00167/

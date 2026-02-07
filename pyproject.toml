@@ -1,0 +1,61 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel", "numpy>=1.26.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pydca"
+version = "1.24"
+authors = [
+    { name = "Mehari B. Zerihun", email = "mbzerihun@gmail.com" },
+]
+description = "Direct couplings analysis (DCA) for protein and RNA sequences"
+readme = "README.md"
+license = { text = "MIT" }
+requires-python = ">=3.9"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.9",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: C++",
+    "Programming Language :: C",
+    "License :: OSI Approved :: MIT License",
+    "Development Status :: 4 - Beta",
+    "Operating System :: POSIX :: Linux",
+    "Operating System :: MacOS :: MacOS X",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+]
+dependencies = [
+    "scipy>=1.11.0",
+    "biopython>=1.81",
+    "numpy>=1.26.0",
+    "numba>=0.58.0",
+    "matplotlib>=3.7.0",
+    "requests>=2.31.0",
+]
+
+[project.urls]
+Homepage = "https://github.com/KIT-MBS/pydca"
+Repository = "https://github.com/KIT-MBS/pydca"
+Download = "https://pypi.org/project/pydca/"
+
+[project.scripts]
+mfdca = "pydca.mfdca_main:run_meanfield_dca"
+plmdca = "pydca.plmdca_main:run_plm_dca"
+pydca = "pydca.main:run_pydca"
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0.0",
+    "pytest-cov>=4.0.0",
+]
+
+[tool.setuptools]
+packages = ["pydca", "pydca.config_dca", "pydca.contact_visualizer", 
+            "pydca.dca_utilities", "pydca.fasta_reader", "pydca.meanfield_dca", 
+            "pydca.msa_trimmer", "pydca.plmdca", "pydca.sequence_backmapper"]
+
+[tool.setuptools.package-data]
+"pydca.plmdca" = ["*.so", "*.pyd", "*.dylib"]
+"pydca.extras" = ["*.pl"]
